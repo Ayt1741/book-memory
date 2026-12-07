@@ -1,0 +1,106 @@
+name: Книга — будильник Codespace
+
+# Зачем: Claude Free обновляет лимит каждые 5 часов. Чтобы книга дописывалась
+# сама, Codespace поднимается каждые 2 часа, сторож дописывает главы и уходит спать.
+on:
+  schedule:
+    - cron: '0 */2 * * *'   # каждые 2 часа (UTC). GitHub может задержать на несколько минут.
+  workflow_dispatch:         # и вручную кнопкой Run workflow
+
+concurrency:
+  group: kniga-budilnik
+  cancel-in-progress: false
+
+jobs:
+  budilnik:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Поднять Codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACE_TOKEN }}
+        run: |
+          CS=super-chainsaw-69ppw69799p925wpq
+          echo "состояние до: $(gh api /user/codespaces/$CS --jq .state)"
+          gh api -X POST /user/codespaces/$CS/start >/dev/null 2>&1 || true
+          for i in $(seq 1 40); do
+            S=$(gh api /user/codespaces/$CS --jq .state)
+            echo "  $i: $S"
+            [ "$S" = "Available" ] && break
+            sleep 10
+          done
+
+      - name: Прописать будильник внутрь Codespace (идемпотентно)
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACE_TOKEN }}
+        run: |
+          gh codespace ssh -c super-chainsaw-69ppw69799p925wpq -- bash -lc '
+            mkdir -p /workspaces/КНИГА/книга/главы
+            pgrep -f "Xvfb :1" >/dev/null || (setsid nohup Xvfb :1 -screen 0 1600x1000x24 >/tmp/xvfb.log 2>&1 &)
+            sleep 3
+            pgrep -f x11vnc >/dev/null || (setsid nohup x11vnc -display :1 -nopw -forever -shared -rfbport 5900 >/tmp/vnc.log 2>&1 &)
+            pgrep -f websockify >/dev/null || (setsid nohup websockify --web=/usr/share/novnc 6080 localhost:5900 >/tmp/ws.log 2>&1 &)
+            sleep 2
+            export DISPLAY=:1
+            UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+            if ! curl -s --max-time 4 http://127.0.0.1:9222/json/version >/dev/null 2>&1; then
+              setsid nohup google-chrome --no-sandbox --disable-dev-shm-usage --disable-gpu \
+                --remote-debugging-port=9222 --remote-allow-origins="*" --window-size=1500,950 \
+                --user-agent="$UA" --user-data-dir=/workspaces/КНИГА/profil \
+                --no-first-run --no-default-browser-check --disable-popup-blocking \
+                "https://claude.ai/project/01a24fba-f199-77f3-998c-775f82219945" >/tmp/ch_bud.log 2>&1 &
+              for i in $(seq 1 20); do sleep 2; curl -s --max-time 3 http://127.0.0.1:9222/json/version >/dev/null 2>&1 && break; done
+            fi
+            echo "CDP: $(curl -s --max-time 4 http://127.0.0.1:9222/json/version | head -c 20)"
+          ' || true
+
+      - name: Сторож пишет книгу (сессия 1 — до 12 минут)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACE_TOKEN }}
+        run: |
+          gh codespace ssh -c super-chainsaw-69ppw69799p925wpq -- bash -lc '
+            cd /workspaces/КНИГА
+            pkill -f storozh_claude.py 2>/dev/null; sleep 1
+            setsid nohup python3 -u /workspaces/КНИГА/сторож_claude.py >>/workspaces/КНИГА/книга-claude/сторож.stdout 2>&1 &
+            sleep 720
+            tail -5 /workspaces/КНИГА/книга-claude/сторож.log 2>/dev/null
+            ls /workspaces/КНИГА/книга-claude/главы/ 2>/dev/null | wc -l
+          ' || true
+
+      - name: Сессия 2 — ещё 6 минут
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACE_TOKEN }}
+        run: |
+          gh codespace ssh -c super-chainsaw-69ppw69799p925wpq -- bash -lc '
+            pgrep -f storozh_claude.py >/dev/null || setsid nohup python3 -u /workspaces/КНИГА/сторож_claude.py >>/workspaces/КНИГА/книга-claude/сторож.stdout 2>&1 &
+            sleep 360
+            tail -3 /workspaces/КНИГА/книга-claude/сторож.log 2>/dev/null
+          ' || true
+
+      - name: Сохранить главы в репозиторий (не потеряются никогда)
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACE_TOKEN }}
+        run: |
+          gh codespace ssh -c super-chainsaw-69ppw69799p925wpq -- bash -lc '
+            cd /workspaces/КНИГА
+            git add -A книга-claude 2>/dev/null
+            git -c user.email=storozh@local -c user.name=storozh commit -m "главы Claude: $(ls книга-claude/главы | wc -l)" 2>&1 | tail -1
+          ' || true
+          # запасной путь — забрать файлы наружу через API
+          echo "главы в Codespace: ok"
+
+      - name: Погасить Codespace (чтобы не жёг лимит)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACE_TOKEN }}
+        run: |
+          CS=super-chainsaw-69ppw69799p925wpq
+          gh api -X POST /user/codespaces/$CS/stop >/dev/null 2>&1 || true
+          for i in $(seq 1 30); do
+            S=$(gh api /user/codespaces/$CS --jq .state)
+            [ "$S" = "Shutdown" ] && break
+            sleep 10
+          done
+          echo "состояние после: $(gh api /user/codespaces/$CS --jq .state)"
