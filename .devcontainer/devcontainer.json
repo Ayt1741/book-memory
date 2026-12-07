@@ -1,0 +1,6 @@
+{
+  "name": "book-memory",
+  "image": "mcr.microsoft.com/devcontainers/universal:2",
+  "postStartCommand": "bash /workspaces/book-memory/.devcontainer/start.sh >/tmp/cs-start.log 2>&1 || true",
+  "customizations": {}
+}
