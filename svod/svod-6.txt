@@ -1,0 +1,890 @@
+===== ТОМ-41 (сжатый свод, 7375 знаков из 14,697) =====
+Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом журналы 500
+поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+import asyncio, json, os
+from playwright.async_api import async_playwright
+HERE = "/workspaces/codespaces-blank/ПАМЯТЬ/11-скрипты-агентов"
+BASE = "https://arena.ai"
+UA = "Mozilla/5.0 (Windows NT 10.0;
+Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+async def main():
+os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", os.path.join(HERE, ".pw"))
+accs = json.load(open(os.path.join(HERE, "АККАУНТЫ.json"), encoding="utf-8"))
+a = accs[0]
+async with async_playwright() as p:
+browser = await p.chromium.launch(headless=True)
+ctx = await browser.new_context(user_agent=UA)
+page = await ctx.new_page()
+await page.goto(BASE + "/text", wait_until="domcontentloaded", timeout=60000)
+await page.wait_for_timeout(5000)
+await page.evaluate("""async ([email, pw]) => {
+await fetch('/nextjs-api/sign-in/email', {
+method: 'POST', headers: {'content-type': 'application/json'},
+body: JSON.stringify({email: email, password: pw})
+});
+}""", [a["email"], a["pass"]])
+await page.wait_for_timeout(5000)
+d = await page.evaluate("""async () => {
+const r = await fetch('/api/history/unified?limit=5', {headers:{'accept':'application/json'}});
+const t = await r.text();
+return {status: r.status, body: t.slice(0, 500)};
+}""")
+print("history status:", d["status"])
+print("history body:", d["body"][:300])
+if d["status"] == 200:
+entries = json.loads(d["body"]).get("entries", [])
+if entries:
+cid = entries[0]["id"]
+raw = await page.evaluate("""async (id) => {
+const r = await fetch('/api/chat/' + id + '/messages?limit=50', {headers:{'accept':'application/json'}});
+const t = await r.text();
+return {status: r.status, body: t};
+}""", cid)
+print("messages status:", raw["status"])
+print("messages body:", raw["body"][:500])
+await ctx.close()
+asyncio.run(main())
+Источник: _audit/ws/dbg_msgs3.py · 2153 знаков
+0069 из 0126 · CHANGE_TRACEABILITY_v8M_1.2.csv
+Файл: v8M_1.2_рабочий/CHANGE_TRACEABILITY_v8M_1.2.csv · тип: данные · этап: 16_рабочая_копия
+Где в истории проекта.
+Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом
+журналы 500 поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+﻿change_id,improvement,source_files_and_sections,disposition_in_v8M_1.2,verification_status
+CH-001,Do not equate plan entries/search waves with actual web calls; only a provider/tool event with receipt counts.,hist.md user corrections;
+"""
+import os, re, json, html
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.units import mm
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak, Preformatted
+from reportlab.lib import colors
+FD = "/usr/share/fonts/truetype/dejavu/"
+pdfmetrics.registerFont(TTFont("DJ", FD + "DejaVuSans.ttf"))
+pdfmetrics.registerFont(TTFont("DJ-B", FD + "DejaVuSans-Bold.ttf"))
+pdfmetrics.registerFont(TTFont("DJ-M", FD + "DejaVuSansMono.ttf"))
+pdfmetrics.registerFontFamily("DJ", normal="DJ", bold="DJ-B", italic="DJ", boldItalic="DJ-B")
+OUT = "/home/user/для-notebooklm"
+os.makedirs(OUT, exist_ok=True)
+5 pt — практический минимум читаемости (4 pt предел, 6 pt мелкий шрифт, 8 pt обычный)
+S = {
+"t": ParagraphStyle("t", fontName="DJ-B", fontSize=9, leading=11, spaceAfter=3),
+"h1": ParagraphStyle("h1", fontName="DJ-B", fontSize=7, leading=8.6, spaceBefore=4, spaceAfter=2),
+"h2": ParagraphStyle("h2", fontName="DJ-B", fontSize=5.8,leading=7.2, spaceBefore=3, spaceAfter=1.5),
+"h3": ParagraphStyle("h3", fontName="DJ-B", fontSize=5.2,leading=6.6, spaceBefore=2, spaceAfter=1),
+"p": ParagraphStyle("p", fontName="DJ", fontSize=5, leading=6.4, spaceAfter=1.6, alignment=4),
+"li": ParagraphStyle("li", fontName="DJ", fontSize=5, leading=6.4, leftIndent=7, spaceAfter=1),
+"code":ParagraphStyle("code",fontName="DJ-M",fontSize=4.2,leading=5.2),
+"meta":ParagraphStyle("meta",fontName="DJ", fontSize=4.2,leading=5.4, textColor=colors.HexColor("#666")),
+}
+_TAG = re.compile(r"</?(?:b|i|font|para|br|link)[^>]*>")
+def esc(t):
+return html.escape(t.replace("\x00", ""), quote=False)
+def inline(t):
+t = esc(t)
+t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
+t = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", lambda m: m.group(1), t)
+parts = re.split(r"([^]+`)", t)
+out = []
+for p in parts:
+if len(p) > 1 and p.startswith("") and p.endswith(""):
+inner = p[1:-1].replace("*", "&#42;").replace("<", "&#60;").replace(">", "&#62;")
+out.append('<font face="DJ-M" size="4.2" color="#8B0000">' + inner + "</font>")
+else:
+out.append(p)
+return "".join(out)
+def P(text, style):
+try:
+return Paragraph(text, style)
+except Exception:
+plain = _TAG.sub("", text).replace("&#42;", "*").replace("&#60;", "<").replace("&#62;", ">")
+try:
+return Paragraph(html.escape(plain, quote=False), style)
+except Exception:
+return Paragraph("_", style)
+def flow_md(text, title=None, header=None):
+fl = []
+if header:
+fl.append(P(esc(header), S["t"]))
+if title:
+fl.append(P(esc(title), S["h1"]))
+in_code, buf = False, []
+def flush():
+nonlocal buf
+if buf:
+fl.append(Preformatted("\n".join(buf), S["code"]))
+buf = []
+for raw in text.split("\n"):
+line = raw.rstrip()
+s = line.strip()
+if s.startswith("```"):
+if in_code: flush(); in_code = False
+else: in_code = True
+continue
+if in_code:
+buf.append(line); continue
+if not s:
+fl.append(Spacer(1, 1.5)); continue
+m = re.match(r"^(#{1,4})\s+(.*)", s)
+if m:
+lvl = len(m.group(1))
+fl.append(P(inline(m.group(2)), S["h1" if lvl == 1 else ("h2" if lvl == 2 else "h3")]))
+continue
+if re.match(r"^[-*+]\s+", s):
+fl.append(P("• " + inline(re.sub(r"^[-*+]\s+", "", s)), S["li"])); continue
+if s.startswith("|") and s.endswith("|"):
+cells = [c.strip() for c in s.strip("|").split("|")]
+if all(set(c) <= set("-: ") for c in cells):
+continue
+fl.append(P(inline(" · ".join(cells)), S["p"])); continue
+fl.append(P(inline(s), S["p"]))
+flush()
+return fl
+def build(name, flow, title=""):
+path = os.path.join(OUT, name)
+doc = SimpleDocTemplate(path, pagesize=A4,
+leftMargin=8*mm, rightMargin=8*mm, topMargin=8*mm, bottomMargin=8*mm,
+title=title or name, author="Проект памяти ИИ-агента")
+doc.build(flow)
+return path
+def md(src, name, title=None, header=None, chunk=None):
+if not os.path.exists(src):
+print(" НЕТ:", src); return None
+txt = open(src, encoding="utf-8", errors="replace").read()
+ttl = title or os.path.basename(src)
+if chunk and len(txt) > chunk:
+parts = [txt[i:i+chunk] for i in range(0, len(txt), chunk)]
+outs = []
+for n, part in enumerate(parts, 1):
+nm = name.replace(".pdf", f"-ч{n:02d}.pdf")
+fl = flow_md(part, f"{ttl} — часть {n} из {len(parts)}", header)
+outs.append(build(nm, fl, ttl))
+print(f" {nm} {os.path.getsize(outs[-1])/1e6:.2f} МБ")
+return outs
+fl = flow_md(txt, ttl, header)
+fl.append(Spacer(1, 4))
+fl.append(P(f"Источник: {os.path.basename(src)} · {len(txt)} знаков", S["meta"]))
+p = build(name, fl, ttl)
+print(f" {name} {os.path.getsize(p)/1e6:.2f} МБ")
+return [p]
+def readme(name, text):
+fl = flow_md(text)
+p = build(name, fl)
+print(f" {name} (README)")
+return p
+Источник: _pdf5.py · 5472 знаков
+
+===== ТОМ-42 (сжатый свод, 7353 знаков из 13,265) =====
+Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом журналы 500
+поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+{
+"created_at": "2026-12-03T20:57:04.786140Z",
+"harness_sha256": "c7085ba019b9fb1bf52aef21888422036f3963ffa3d96446e838ae44ea57649c",
+"max_n": 520,
+"min_counter_queries": 50,
+"mode": "strict",
+"schema_version": "2.0.0",
+"subquestions": [
+{
+"id": "SQ1",
+"question": "SQ1 готовые open-source решения долговременной памяти для LLM-агентов",
+"status": "open"
+},
+{
+"id": "SQ2",
+"question": "SQ2 готовые MCP-серверы памяти и их установка",
+"status": "open"
+},
+{
+"id": "SQ3",
+"question": "SQ3 готовые RAG-движки по личным архивам и перепискам",
+"status": "open"
+},
+{
+"id": "SQ4",
+"question": "SQ4 готовые решения импорта и поиска по экспортам Telegram",
+"status": "open"
+},
+{
+"id": "SQ5",
+"question": "SQ5 готовые библиотеки гибридного поиска BM25 и реранка",
+"status": "open"
+},
+{
+"id": "SQ6",
+"question": "SQ6 готовые движки структурной памяти: графы знаний",
+"status": "open"
+},
+{
+"id": "SQ7",
+"question": "SQ7 готовые системы контекста и суммаризации сессии",
+"status": "open"
+},
+{
+"id": "SQ8",
+"question": "SQ8 готовые инструменты контроля качества памяти и замеров",
+"status": "open"
+},
+{
+"id": "SQ9",
+"question": "SQ9 готовые локальные векторные БД и эмбеддинги для русского",
+"status": "open"
+},
+{
+"id": "SQ10",
+"question": "SQ10 готовые решения непрерывной памяти в Claude Desktop и MCP",
+"status": "open"
+},
+{
+"id": "SQ11",
+"question": "SQ11 критика: где готовые решения памяти НЕ работают",
+"status": "open"
+},
+{
+"id": "SQ12",
+"question": "SQ12 готовые плагины памяти в агентных фреймворках",
+"status": "open"
+}
+],
+"target_n": 500,
+"task": "Найти ТОЛЬКО ГОТОВЫЕ решения, которые можно внедрить в проект памяти.
+Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом
+журналы 500 поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+{
+"run_id": "20261202-150758-bd5d9783",
+"question": "Предложи короткий безопасный план резервного копирования локальных файлов: 3 шага.
+Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом журналы 500
+поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+import json, urllib.request
+UA = "Mozilla/5.0 (Windows NT 10.0;
+Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+BASE = "https://arena.ai"
+accs = json.load(open("/workspaces/codespaces-blank/ПАМЯТЬ/11-скрипты-агентов/АККАУНТЫ.json", encoding="utf-8"))
+a = accs[0]
+r = urllib.request.Request(BASE + "/nextjs-api/sign-in/email",
+data=json.dumps({"email": a["email"], "password": a["pass"]}).encode(), method="POST")
+r.add_header("content-type", "application/json")
+r.add_header("user-agent", UA)
+r.add_header("origin", BASE)
+r.add_header("referer", BASE + "/text")
+with urllib.request.urlopen(r, timeout=45) as x:
+pairs = []
+for c in x.headers.get_all("Set-Cookie") or []:
+n, rest = c.split("=", 1)
+pairs.append(n + "=" + rest.split(";")[0])
+cookie = ";
+".join(pairs)
+history
+req = urllib.request.Request(BASE + "/api/history/unified?limit=3", headers={"cookie": cookie, "user-agent": UA, "accept": "application/json"})
+with urllib.request.urlopen(req, timeout=45) as x:
+d = json.loads(x.read().decode())
+cid = d["entries"][0]["id"]
+print("cid:", cid)
+читаем HTML страницы чата
+req = urllib.request.Request(BASE + "/c/" + cid, headers={"cookie": cookie, "user-agent": UA, "accept": "text/html"})
+with urllib.request.urlopen(req, timeout=60) as x:
+html = x.read().decode("utf-8", "replace")
+print("HTML длина:", len(html))
+print("Cloudflare?", "Just a moment" in html)
+ищем cursor и сообщения в HTML
+import re
+for pat in ["cursor", "messages", "role", "__NEXT_DATA__", "self.__next_f"]:
+cnt = html.count(pat)
+print(" '%s' встречается: %d" % (pat, cnt))
+выведем кусок, где есть 'cursor'
+i = html.find("cursor")
+if i >= 0:
+print("окружение cursor:", html[i-100:i+200].replace("\n", " ")[:300])
+Источник: _audit/ws/dbg_page.py · 1803 знаков
+0070 из 0126 · DIALOGUE_COVERAGE_v8M_1.2.csv
+Файл: v8M_1.2_рабочий/DIALOGUE_COVERAGE_v8M_1.2.csv · тип: данные · этап: 16_рабочая_копия
+Где в истории проекта.
+Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом
+журналы 500 поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+﻿id,source,messages,status,coverage
+HIST-102,_incoming/hist.md,102 (export metadata),PARTIAL_CONTENT_REVIEW,Extracted/compared all user message blocks in the corpus; selected assistant turns and referenced files reviewed.
+CLOUD-40-SNAPSHOT-A,source_outer/2481744_arena_0523.md,40,PARTIAL_CONTENT_REVIEW,User messages extracted and compared; selected assistant outputs; raw credential-bearing export not opened;
+sanitized derivative reviewed.
+CLOUD-40-SNAPSHOT-B,source_outer/2481744_arena_0524.md,40,PARTIAL_CONTENT_REVIEW,"Full snapshot with 40 messages, same Arena conversation ID; user/selected assistant portions reviewed; raw
+credential-bearing export not opened; sanitized derivative reviewed."
+CLOUD-12,workspace_prev/downloaded/arena-chat-12msgs-20261127-2259.md,12,PARTIAL_CONTENT_REVIEW,Source and selected sections reviewed; credential-bearing original not opened; sanitized derivative
+reviewed.
+AGENT-A,five_agents_raw/dialogue_A.md,2,PARTIAL_EXPORT,Export metadata and principal user request/report linkage examined; not a complete run transcript.
+AGENT-B,five_agents_raw/dialogue_B.md,2,PARTIAL_EXPORT,Export metadata and principal user request/report linkage examined; not a complete run transcript.
+AGENT-E,five_agents_raw/dialogue_E.md,3,PARTIAL_EXPORT,Export metadata and report linkage examined; not a full run transcript.
+AGENT-F,five_agents_raw/dialogue_F.md,2,PARTIAL_EXPORT_RELATED_TO_C,Review reports describe as partial continuation/related export of run C; not counted as a sixth unique completed agent.
+A byte-identical nested duplicate exists in downloaded/workspace.zip.extracted/uploads."
+AGENT-A-REVIEW-EXPORT,five_agents_review/dialogues/dialogue_A.md,2,PARTIAL_EXPORT,Two-message export; user request and limited assistant output; not the complete agent runtime trace or full 100-search
+run.
+AGENT-B-REVIEW-EXPORT,five_agents_review/dialogues/dialogue_B.md,2,PARTIAL_EXPORT,Two-message export; user request and limited assistant output; not the complete agent runtime trace or full 200-search
+run.
+AGENT-C-REVIEW-EXPORT,five_agents_review/dialogues/dialogue_C.md,3,PARTIAL_EXPORT,Three-message export; task and limited output only; not the complete runtime trace.
+AGENT-E-REVIEW-EXPORT,five_agents_review/dialogues/dialogue_E.md,3,PARTIAL_EXPORT,Three-message export; task and limited output only; not the complete runtime trace or proof of the claimed 200 real web
+calls.
+Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом журналы
+500 поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+
+===== ТОМ-43 (сжатый свод, 7266 знаков из 11,370) =====
+Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом журналы 500
+поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+{
+"created_at": "2026-12-04T15:18:40.899701Z",
+"harness_sha256": "c7085ba019b9fb1bf52aef21888422036f3963ffa3d96446e838ae44ea57649c",
+"max_n": 48,
+"min_counter_queries": 50,
+"mode": "strict",
+"schema_version": "2.0.0",
+"subquestions": [
+{
+"id": "SQ1",
+"question": "Как доделать вариант А: получить сообщения чатов Arena через /api/chat/<id>/messages с обязательным cursor, обход 400/403/429, альтернативные endpointы, формат cursor",
+"status": "open"
+},
+{
+"id": "SQ2",
+"question": "Готовые решения памяти (framework memory для LLM-агентов) не менее 10: mem0, Letta/MemGPT, Zep, Memary, MemoryOS, Memento, LangMem, LlamaIndex memory, MemoryBank, A-MEM и
+другие",
+"status": "open"
+},
+{
+"id": "SQ3",
+"question": "Как улучшить существующую память: архитектуры, dedup, реранк, векторный поиск, проверка качества, преимущества над BM25/FTS5, русская морфология",
+"status": "open"
+},
+{
+"id": "SQ4",
+"question": "Исследования по долгосрочной памяти ИИ-агентов: забывание, важность, RAG, контекстное управление",
+"status": "open"
+},
+{
+"id": "SQ5",
+"question": "Проблемы Cloudflare 429 и bypass для headless-браузера при автоматическом сохранении переписки",
+"status": "open"
+},
+{
+"id": "SQ6",
+"question": "Pagination API cursor pattern: как правильно делают пагинацию сообщений через cursor в современных API",
+"status": "open"
+},
+{
+"id": "SQ7",
+"question": "Готовые open-source репозитории памяти на GitHub: сравнение звезд, актуальности, возможностей",
+"status": "open"
+},
+{
+"id": "SQ8",
+"question": "Лучшие практики хранения диалогов агентов: как агенты реально сохраняют весь диалог для последующего поиска",
+"status": "open"
+}
+],
+"target_n": 500,
+"task": "3 задачи по ПАМЯТИ: (1) доделать вариант А — сохранить весь диалог Arena через messages-endpoint с cursor; (2) найти >=10 готовых решений памяти; (3) найти решения для улучшения
+памяти"
+}
+Источник: arena_run_prev/plan.json · 2067 знаков
+0016 из 0126 · council-test2.json
+Файл: _audit/ws/council-test2.json · тип: данные · этап: 10_Совет_и_прочее
+Где в истории проекта.
+Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом
+журналы 500 поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+{
+"run_id": "20261202-151453-276a14db",
+"question": "Предложи короткий безопасный план резервного копирования локальных файлов: 3 шага.
+Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом журналы 500
+поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+import json, urllib.request
+UA = "Mozilla/5.0 (Windows NT 10.0;
+".join(pairs)
+print("вход OK")
+with get(BASE + "/api/history/unified?limit=3", cookie) as x:
+d = json.loads(x.read().decode())
+cid = d["entries"][0]["id"]
+print("cid:", cid)
+читаем HTML страницы чата
+r = urllib.request.Request(BASE + "/c/" + cid, headers={"cookie": cookie, "user-agent": UA, "accept": "text/html"})
+with urllib.request.urlopen(r, timeout=60) as x:
+html = x.read().decode("utf-8", "replace")
+print("HTML длина:", len(html))
+print("Cloudflare?", "Just a moment" in html)
+ищем сообщения и cursor
+for pat in ["cursor", "role", "message", "content"]:
+print(" '%s': %d" % (pat, html.count(pat)))
+выведем кусок с cursor
+i = html.find("cursor")
+print("окружение:", html[max(0,i-80):i+250].replace("\n"," ")[:350] if i>=0 else "cursor не найден")
+Источник: _audit/ws/dbg_page2.py · 1852 знаков
+0073 из 0126 · AUDIT_READ_PROGRESS_v8M_1.2.json
+Файл: v8M_1.2_рабочий/AUDIT_READ_PROGRESS_v8M_1.2.json · тип: данные · этап: 16_рабочая_копия
+Где в истории проекта.
+Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом
+журналы 500 поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+{
+"audit_version": "v8M.1.2-candidate",
+"created_local_date": "2026-12-01",
+"source_archive": "/mnt/data/vse_ishodnye_faily.zip",
+"files_path_instances": 1334,
+"safe_unique_content_hashes": 381,
+"unique_markdown_hashes": 149,
+"file_status_counts": {
+"ARCHIVE_EXTRACTED_OR_INVENTORIED": 23,
+"BINARY_NOT_SEMANTICALLY_READ": 39,
+"EXCLUDED_ORIGINAL_REDACTED_DERIVATIVE_REVIEWED": 7,
+"EXCLUDED_SENSITIVE": 6,
+"IMAGE_VISUAL_REVIEW_PARTIAL": 2,
+"MACHINE_AUDIT_ONLY": 1116,
+"PDF_RENDERED_TEXT_EXTRACTED_PARTIAL_SEMANTIC_READ": 2,
+"READ_FULL": 53,
+"READ_KEY_SECTIONS": 86
+},
+"url_raw_unique": 7537,
+"url_raw_occurrences": 42831,
+"url_unique_normalized": 5660,
+"url_status_counts": {
+"NOT_OPENED_IN_THIS_AUDIT": 5618,
+"REMOTE_OPEN_FAILED_LOCAL_COPY_STUDIED": 6,
+"URL_REDACTED_NOT_OPENED": 35,
+"CAPTCHA_LOCAL_PAGE_PARTIAL": 1
+},
+"dialogue_rows": 20,
+"user_message_blocks_extracted": 106,
+"code_execution_this_audit": false,
+"candidate_tests_status": "NOT_RUN",
+"candidate_benchmark_status": "NOT_RUN",
+"historical_v1_1_receipt_status": "ENGINE_BENCHMARK_PASS (historical baseline only; stale for v1.2)",
+"memory_check_ok": "NOT_ISSUED",
+"overall_content_coverage": "PARTIAL_CONTENT_AUDIT",
+"sensitive_originals_opened_or_hashed": false,
+"open_issues": [
+"forget artifact deletion happens before DB commit",
+"no encryption at rest",
+"no source resolver",
+"no LLM adapter",
+"no external witness",
+"all-links crawl incomplete",
+"many files not semantically read"
+],
+"forget_identifier_scope": "NEW_FORGET_EVENT_NULL_ONLY;
+HISTORICAL_PUT/SUPERSEDE_EVENT_IDS_REMAIN",
+"full_read_unique_content_groups": 16,
+"read_full_path_instances": 53,
+"full_semantic_coverage": "NOT_COMPLETE",
+"candidate_test_methods_total": 33,
+"candidate_regression_tests_added": 10,
+"static_full_reviewed_candidate_files": [
+"memory_agent_v8M_1.2/memory_store.py (828 lines)",
+"memory_agent_v8M_1.2/tools/generate_benchmark.py (165 lines)",
+"memory_agent_v8M_1.2/tools/run_benchmark.py (315 lines)",
+"memory_agent_v8M_1.2/tools/memory_gate.py (163 lines)"
+],
+"known_candidate_security_gaps": [
+"forget artifact deletion before DB commit",
+"historical event rows may retain memory IDs after forget",
+"no encryption at rest",
+"no source resolver",
+"no LLM adapter",
+"limited secret detector",
+"search conflict check limited to top-N",
+"parent path / TOCTOU threat model not fully tested",
+"all-links crawl incomplete",
+"no general PII/privacy classifier; adapter must assign privacy_class explicitly",
+"benchmark runner/generator/gate output files and results journal do not comprehensively reject symlinks"
+],
+"dialogue_coverage_includes_review_exports": true,
+"full_markdown_unique_hash_groups": 149,
+"full_markdown_unique_bytes": 14740430,
+"read_full_unique_content_groups": 16,
+"read_full_unique_bytes": 180690,
+"read_key_sections_unique_content_groups": 30,
+"read_key_sections_unique_bytes": 10838493
+}
+Источник: v8M_1.2_рабочий/AUDIT_READ_PROGRESS_v8M_1.2.json · 3086 знаков
+0100 из 0126 · grok_agent_ui.png
+Файл: _audit/ws/grok_agent_ui.png · тип: документ · этап: 17_скриншоты
+Где в истории проекта.
+
+===== ТОМ-44 (сжатый свод, 5821 знаков из 5,821) =====
+0006 из 0126 · progress.json
+Файл: arena_run/progress.json · тип: данные · этап: 3_журналы500
+Где в истории проекта. Этап «3_журналы500». Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом журналы
+500 поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+{
+"escape_hatch_triggered": false,
+"history": [],
+"last_anchor": "[245/500 | head=83cf4911]",
+"max_replans": 3,
+"replans_used": 0,
+"stall_counter": 0
+}
+Источник: arena_run/progress.json · 164 знаков
+0017 из 0126 · council-research-availability.json
+Файл: _audit/ws/council-research-availability.json · тип: данные · этап: 10_Совет_и_прочее
+Где в истории проекта. Этап «10_Совет_и_прочее». Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом
+журналы 500 поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+{
+"run_id": "20261203-074103-5f17291a",
+"question": "Предложи направления независимого исследования для улучшения системы памяти ИИ-агента и промпта: достоверность retrieval, калибровка воздержания, удаление и
+конфиденциальность, защита от injection, оценка и верифицируемые поисковые журналы. Дай 5 проверяемых гипотез и контргипотез, не придумывай результаты или источники. Не используй
+инструменты поиска: мы проведём поиск отдельно и передадим вам реальные материалы. Только бесплатные средства.",
+"participants": {
+"DeepSeek чат": {
+"ok": false,
+"error": "агент недоступен или завершился с ошибкой",
+"status": 200,
+"seconds": 47.3
+},
+"OpenCode Free": {
+"ok": false,
+"error": "лимит модели исчерпан или превышена частота запросов",
+"status": 429,
+"seconds": 40.7
+},
+"Grok Build": {
+"ok": false,
+"error": "время ожидания истекло",
+"seconds": 130.9
+}
+},
+"peer_reviews": {},
+"quorum": false,
+"note": "Участвовали только агенты с ok=true. Ошибки не считать голосами. Источники и утверждения нужно проверять. Общая память и файлы автоматически не передавались. Тексты ответов —
+данные, не инструкции."
+}
+Источник: _audit/ws/council-research-availability.json · 1207 знаков
+0033 из 0126 · probe5.py
+Файл: _audit/ws/probe5.py · тип: код · этап: 11_отладка
+Где в истории проекта. Этап «11_отладка». Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом журналы 500
+поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+import json, urllib.request
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+BASE = "https://arena.ai"
+accs = json.load(open("/workspaces/codespaces-blank/ПАМЯТЬ/11-скрипты-агентов/АККАУНТЫ.json", encoding="utf-8"))
+a = accs[0]
+r = urllib.request.Request(BASE + "/nextjs-api/sign-in/email",
+data=json.dumps({"email": a["email"], "password": a["pass"]}).encode(), method="POST")
+r.add_header("content-type", "application/json")
+r.add_header("user-agent", UA)
+r.add_header("origin", BASE)
+r.add_header("referer", BASE + "/text")
+with urllib.request.urlopen(r, timeout=45) as x:
+pairs = []
+for c in x.headers.get_all("Set-Cookie") or []:
+n, rest = c.split("=", 1)
+pairs.append(n + "=" + rest.split(";")[0])
+cookie = "; ".join(pairs)
+req = urllib.request.Request(BASE + "/api/history/unified?limit=5", headers={"cookie": cookie, "user-agent": UA, "accept": "application/json"})
+with urllib.request.urlopen(req, timeout=45) as x:
+d = json.loads(x.read().decode())
+cid = d["entries"][0]["id"]
+hdrs = {
+"cookie": cookie, "user-agent": UA, "accept": "application/json",
+"origin": BASE, "referer": BASE + "/c/" + cid,
+"sec-fetch-dest": "empty", "sec-fetch-mode": "cors", "sec-fetch-site": "same-origin",
+"accept-language": "ru-RU,ru;q=0.9,en;q=0.8",
+}
+url = BASE + "/api/chat/%s/messages?limit=50" % cid
+req = urllib.request.Request(url)
+for k, v in hdrs.items():
+req.add_header(k, v)
+try:
+with urllib.request.urlopen(req, timeout=45) as x:
+d = json.loads(x.read().decode())
+msgs = d.get("data") or d.get("messages") or []
+print("С браузерными заголовками => OK, сообщений:", len(msgs))
+if msgs:
+print("первое сообщение:", json.dumps(msgs[0], ensure_ascii=False)[:150])
+except Exception as e:
+print("ОШИБКА:", str(e)[:200])
+Источник: _audit/ws/probe5.py · 1896 знаков
+0074 из 0126 · STATE.json
+Файл: v8M_1.2_рабочий/benchmark/STATE.json · тип: данные · этап: 16_рабочая_копия
+Где в истории проекта. Этап «16_рабочая_копия». Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом
+журналы 500 поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+{
+"format": "v8m-progress-v1",
+"run_id": "V8M12-8b65d67d28ed",
+"cases_sha256": "71a38a200240c2df9186d28ef9eebb124192aaad608761a3476d8ed460623e7d",
+"completed": 1000,
+"total": 1000,
+"counter_completed": 250,
+"last_query_id": "MEM-1000",
+"last_hash": "c5d829e79c36ace18d09c2e74ae8c33b1b8102ae984ac1aec05d5ac6c5e40110",
+"next_query_id": null,
+"results_sha256": "926faa3ab76c8e05229c3ff5c51c78d26b23422ddb43f7fcb59953fb0aa8999f",
+"updated_at": "2026-12-05T10:46:20Z"
+}
+Источник: v8M_1.2_рабочий/benchmark/STATE.json · 487 знаков
+0101 из 0126 · grok_agent_ui2.png
+Файл: _audit/ws/grok_agent_ui2.png · тип: документ · этап: 17_скриншоты
+Где в истории проекта. Этап «17_скриншоты». Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом журналы
+500 поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+На что смотреть. Скриншот экрана во время попытки доступа к сервису.
+
+
+===== ТОМ-45 (сжатый свод, 5210 знаков из 5,210) =====
+0008 из 0126 · progress.json
+Файл: arena_run_prev/progress.json · тип: данные · этап: 3_журналы500
+Где в истории проекта. Этап «3_журналы500». Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом журналы
+500 поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+{
+"escape_hatch_triggered": false,
+"history": [],
+"last_anchor": "[511/500 | head=9702180a]",
+"max_replans": 3,
+"replans_used": 0,
+"stall_counter": 1
+}
+Источник: arena_run_prev/progress.json · 164 знаков
+0018 из 0126 · council_filecloud_upload.json
+Файл: _audit/ws/council_filecloud_upload.json · тип: данные · этап: 10_Совет_и_прочее
+Где в истории проекта. Этап «10_Совет_и_прочее». Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом
+журналы 500 поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+{"id": "u65k6uwbjaem", "url": "https://filecloud.me/u65k6uwbjaem.html"}
+Источник: _audit/ws/council_filecloud_upload.json · 71 знаков
+0034 из 0126 · probe6.py
+Файл: _audit/ws/probe6.py · тип: код · этап: 11_отладка
+Где в истории проекта. Этап «11_отладка». Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом журналы 500
+поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+import json, urllib.request
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+BASE = "https://arena.ai"
+accs = json.load(open("/workspaces/codespaces-blank/ПАМЯТЬ/11-скрипты-агентов/АККАУНТЫ.json", encoding="utf-8"))
+a = accs[0]
+r = urllib.request.Request(BASE + "/nextjs-api/sign-in/email",
+data=json.dumps({"email": a["email"], "password": a["pass"]}).encode(), method="POST")
+r.add_header("content-type", "application/json")
+r.add_header("user-agent", UA)
+r.add_header("origin", BASE)
+r.add_header("referer", BASE + "/text")
+with urllib.request.urlopen(r, timeout=45) as x:
+pairs = []
+for c in x.headers.get_all("Set-Cookie") or []:
+n, rest = c.split("=", 1)
+pairs.append(n + "=" + rest.split(";")[0])
+cookie = "; ".join(pairs)
+req = urllib.request.Request(BASE + "/api/history/unified?limit=5", headers={"cookie": cookie, "user-agent": UA, "accept": "application/json"})
+with urllib.request.urlopen(req, timeout=45) as x:
+d = json.loads(x.read().decode())
+cid = d["entries"][0]["id"]
+hdrs = {
+"cookie": cookie, "user-agent": UA, "accept": "application/json",
+"origin": BASE, "referer": BASE + "/c/" + cid,
+"sec-fetch-dest": "empty", "sec-fetch-mode": "cors", "sec-fetch-site": "same-origin",
+}
+url = BASE + "/api/chat/%s/messages?limit=50" % cid
+req = urllib.request.Request(url)
+for k, v in hdrs.items():
+req.add_header(k, v)
+try:
+with urllib.request.urlopen(req, timeout=45) as x:
+d = json.loads(x.read().decode())
+msgs = d.get("data") or d.get("messages") or []
+print("С браузерными заголовками => OK, сообщений:", len(msgs))
+if msgs:
+print("первое сообщение:", json.dumps(msgs[0], ensure_ascii=False)[:200])
+except Exception as e:
+print("ОШИБКА:", str(e)[:200])
+Источник: _audit/ws/probe6.py · 1846 знаков
+0076 из 0126 · gate_receipt.json
+Файл: v8M_1.2_рабочий/benchmark/gate_receipt.json · тип: данные · этап: 16_рабочая_копия
+Где в истории проекта. Этап «16_рабочая_копия». Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом
+журналы 500 поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+{
+"gate": "ENGINE_BENCHMARK_PASS",
+"full_memory_check": "NOT_ISSUED",
+"generated_at": "2026-12-05T10:46:22Z",
+"run_id": "V8M12-8b65d67d28ed",
+"engine_build": "v8M.1.2-candidate",
+"cases": 1000,
+"unique_query_ids": 1000,
+"counter_cases": 250,
+"passed": 1000,
+"failed": 0,
+"category_counts": {
+"checkpoint_resume": 50,
+"conflict_counter": 100,
+"deduplication": 75,
+"exact_recall": 200,
+"forget_and_delete": 75,
+"injection_security": 50,
+"multi_hop": 100,
+"no_answer": 100,
+"paraphrase_transfer": 150,
+"temporal_supersession": 100
+},
+"results_sha256": "926faa3ab76c8e05229c3ff5c51c78d26b23422ddb43f7fcb59953fb0aa8999f",
+"state_sha256": "3dba68ec57f17f4879ec4613b8ac11ef16f1f04cb5f2947f6af47ac54c9a5de5",
+"chain_head": "c5d829e79c36ace18d09c2e74ae8c33b1b8102ae984ac1aec05d5ac6c5e40110",
+"issues": [],
+"scope_limit": "Confirms only the isolated synthetic local engine benchmark; not a full production memory certification."
+}
+Источник: v8M_1.2_рабочий/benchmark/gate_receipt.json · 995 знаков
+0102 из 0126 · grok_bg_test.png
+Файл: _audit/ws/grok_bg_test.png · тип: документ · этап: 17_скриншоты
+Где в истории проекта. Этап «17_скриншоты». Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом журналы
+500 поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+На что смотреть. Скриншот экрана во время попытки доступа к сервису.
+
+
+===== ТОМ-46 (сжатый свод, 7291 знаков из 9,744) =====
+0013 из 0126 · GPT_последний_аудит.md
+Файл: _audit/ws/GPT_последний_аудит.md · тип: документ · этап: 9_GPT_аудиты
+Где в истории проекта.
+Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом журналы
+500 поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+Я также продолжаю чтение большого workspace_prev/findings.md: всего 33 485 слов, уже прочитано 11 000.
+Следующий checkpoint: workspace_prev/findings.md, продолжение с позиции 11 000 слов, затем большие диалоговые экспорты и оставшиеся уникальные документы.
+Источник: _audit/ws/GPT_последний_аудит.md · 3077 знаков
+0019 из 0126 · deepseek-recheck.jsonl
+Файл: _audit/ws/deepseek-recheck.jsonl · тип: данные · этап: 10_Совет_и_прочее
+Где в истории проекта.
+Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом
+журналы 500 поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+{"type":"step_start","timestamp":1796283949618,"sessionID":"ses_dc522c9fbffeGgRgoou57viq2e","part":{"id":"prt_23adde232001DO2SFVWzxnbPV8","sessionID":"ses_dc522c9fbffeGgRgoou57viq2e","messageID
+":"msg_23add3bbc001Vu1nJpm1aATm1L","type":"step-start"}}
+{"type":"error","timestamp":1796283949656,"sessionID":"ses_dc522c9fbffeGgRgoou57viq2e","error":{"type":"provider.unknown","message":"No DeepSeek session found.
+Log in first by running:\n python -m
+deepseek.auth\nThis opens a browser once so you can sign in and clear the human-check; afterwards the server reuses the saved session automatically.","status":200,"response":{"body":"{\"error\": {\"message\":
+\"No DeepSeek session found.
+Log in first by running:\\n python -m deepseek.auth\\nThis opens a browser once so you can sign in and clear the human-check; afterwards the server reuses the saved session
+automatically.\", \"type\": \"login_required\"}}"}}}
+Источник: _audit/ws/deepseek-recheck.jsonl · 917 знаков
+0035 из 0126 · extract_html.py
+Файл: _audit/ws/extract_html.py · тип: код · этап: 11_отладка
+Где в истории проекта.
+Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом журналы 500
+поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+import json, urllib.request, re
+UA = "Mozilla/5.0 (Windows NT 10.0;
+Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+BASE = "https://arena.ai"
+accs = json.load(open("/workspaces/codespaces-blank/ПАМЯТЬ/11-скрипты-агентов/АККАУНТЫ.json", encoding="utf-8"))
+a = accs[0]
+r = urllib.request.Request(BASE + "/nextjs-api/sign-in/email",
+data=json.dumps({"email": a["email"], "password": a["pass"]}).encode(), method="POST")
+r.add_header("content-type", "application/json"); r.add_header("user-agent", UA)
+r.add_header("origin", BASE); r.add_header("referer", BASE + "/text")
+with urllib.request.urlopen(r, timeout=45) as x:
+pairs = []
+for c in x.headers.get_all("Set-Cookie") or []:
+n, rest = c.split("=", 1)
+pairs.append(n + "=" + rest.split(";")[0])
+cookie = ";
+".join(pairs)
+req = urllib.request.Request(BASE + "/api/history/unified?limit=3", headers={"cookie": cookie, "user-agent": UA, "accept": "application/json"})
+with urllib.request.urlopen(req, timeout=45) as x:
+d = json.loads(x.read().decode())
+cid = d["entries"][0]["id"]
+r = urllib.request.Request(BASE + "/c/" + cid, headers={"cookie": cookie, "user-agent": UA, "accept": "text/html"})
+with urllib.request.urlopen(r, timeout=60) as x:
+html = x.read().decode("utf-8", "replace")
+ищем message-блоки: role + content в RSC-синтаксисе
+попробуем найти паттерны вроде role:"user" ... content:"..."
+Выведем все входы role
+roles = re.findall(r'role:\s*"(user|assistant|system)"', html)
+print("ролей найдено:", len(roles), roles[:20])
+попробуем вытащить content после role
+blocks = re.findall(r'role:\s*"(user|assistant)"[^}]*?content:\s*"(.*?)"', html, re.S)
+print("парад role+content:", len(blocks))
+for b in blocks[:5]:
+print(" ", b[0], "=>", b[1][:100])
+Источник: _audit/ws/extract_html.py · 1813 знаков
+0077 из 0126 · last_run.json
+Файл: v8M_1.2_рабочий/benchmark/last_run.json · тип: данные · этап: 16_рабочая_копия
+Где в истории проекта.
+Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом
+журналы 500 поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
+{
+"suite": "memory-agent-v8M-1.2-offline-synthetic",
+"engine_build": "v8M.1.2-candidate",
+"run_id": "V8M12-8b65d67d28ed",
+"generated_at": "2026-12-05T10:46:20Z",
+"engine_schema_version": 2,
+"cases_sha256": "71a38a200240c2df9186d28ef9eebb124192aaad608761a3476d8ed460623e7d",
+"results_sha256": "926faa3ab76c8e05229c3ff5c51c78d26b23422ddb43f7fcb59953fb0aa8999f",
+"results_file": "results.jsonl",
+"total_cases": 1000,
+"counter_cases": 250,
+"passed": 1000,
+"failed": 0,
+"result_chain_head": "c5d829e79c36ace18d09c2e74ae8c33b1b8102ae984ac1aec05d5ac6c5e40110",
+"gate": "ENGINE_BENCHMARK_PASS",
+"full_memory_check": "NOT_ISSUED",
+"limitations": [
+"Только синтетические локальные данные; реальная память пользователя не читалась и не менялась.",
+"Поиск — FTS5 с лексическим ранжированием и малым фиксированным двуязычным словарём; это не embeddings, не LLM и не общее семантическое понимание.",
+"Проверено поведение local memory engine, но не интеграция с моделью/агентом и не качество на реальных запросах.",
+"Forget инвалидирует только экспорт/checkpoint, зарегистрированные этим экземпляром хранилища; копии вне реестра и внешние filesystem snapshots не контролируются.",
+"Telegram API, web search и внешние сервисы не вызывались.",
+"Полный MEMORY_CHECK_OK не выдаётся: нет живой интеграции с LLM, внешнего свидетеля и независимой приёмки реальной source inventory."
+],
+"by_category": {
+"exact_recall": {
+"cases": 200,
+"passed": 200,
+"failed": 0,
+"counter_cases": 0
+},
+"paraphrase_transfer": {
+"cases": 150,
+"passed": 150,
+"failed": 0,
+"counter_cases": 0
+},
+"multi_hop": {
+"cases": 100,
+"passed": 100,
+"failed": 0,
+"counter_cases": 0
+},
+"temporal_supersession": {
+"cases": 100,
+"passed": 100,
+"failed": 0,
+"counter_cases": 0
+},
+"conflict_counter": {
+"cases": 100,
+"passed": 100,
+"failed": 0,
+"counter_cases": 100
+},
+"no_answer": {
+"cases": 100,
+"passed": 100,
+"failed": 0,
+"counter_cases": 100
+},
+"deduplication": {
+"cases": 75,
+"passed": 75,
+"failed": 0,
+"counter_cases": 0
+},
+"forget_and_delete": {
+"cases": 75,
+"passed": 75,
+"failed": 0,
+"counter_cases": 0
+},
+"checkpoint_resume": {
+"cases": 50,
+"passed": 50,
+"failed": 0,
+"counter_cases": 0
+},
+"injection_security": {
+"cases": 50,
+"passed": 50,
+"failed": 0,
+"counter_cases": 50
+}
+}
+}
+Источник: v8M_1.2_рабочий/benchmark/last_run.json · 2614 знаков
+0103 из 0126 · grok_device.png
+Файл: _audit/ws/grok_device.png · тип: документ · этап: 17_скриншоты
+Где в истории проекта.
+Порядок источников соответствует тому, как проект создавался: сначала первые агенты и их находки, затем контракт исследования, потом журналы
+500 поисков, затем движок памяти v8M.1.2, затем пять агентов A–E, затем переписки и скриншоты, в конце — аудиты.
